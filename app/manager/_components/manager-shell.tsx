@@ -25,6 +25,7 @@ const sidebarLinks = [
   { href: "/manager/tasks", label: "Даалгавар", icon: "TK" },
   { href: "/manager/fulfillment", label: "Биелэлт", icon: "FL" },
   { href: "/manager/meeting", label: "Хурал", icon: "MT" },
+  { href: "/manager/notifications", label: "Мэдэгдэл", icon: "NT" },
 ];
 
 export function ManagerShell({

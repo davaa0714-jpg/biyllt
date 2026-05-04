@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { EmployeeShell } from "../_components/employee-shell";
 
@@ -142,8 +142,37 @@ function TaskDetailCard({ task }: { task: TaskItem }) {
 
 export default function EmployeeTasksPage() {
   const router = useRouter();
+  const userId = 4; // TODO: Get from auth context
   const [selectedId, setSelectedId] = useState(incomingTasks[0].id);
   const [activeFilter, setActiveFilter] = useState<TaskFilter>("urgent");
+
+  useEffect(() => {
+    const checkTaskNotifications = async () => {
+      try {
+        const response = await fetch(`/api/notifications?user_id=${userId}`);
+        if (!response.ok) return;
+        const data = await response.json();
+        const latestTask = (data.notifications || []).find(
+          (n: any) => n.type === "task" && n.is_read === false
+        );
+        if (!latestTask) return;
+
+        const storageKey = `last_task_popup_${userId}`;
+        const lastSeen = sessionStorage.getItem(storageKey);
+        const latestId = String(latestTask.id);
+        if (lastSeen !== latestId) {
+          sessionStorage.setItem(storageKey, latestId);
+          alert("Танд шинэ даалгавар ирлээ.");
+        }
+      } catch (error) {
+        console.error("Error checking task notifications:", error);
+      }
+    };
+
+    checkTaskNotifications();
+    const interval = setInterval(checkTaskNotifications, 15000);
+    return () => clearInterval(interval);
+  }, [userId]);
 
   const filteredTasks = useMemo(() => {
     if (activeFilter === "overdue") {

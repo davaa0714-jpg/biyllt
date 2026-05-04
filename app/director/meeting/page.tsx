@@ -46,7 +46,7 @@ export default function DirectorMeetingPage() {
     participants: [] as string[],
   });
   const [notificationCount, setNotificationCount] = useState(0);
-  const userId = 1; // TODO: Get from auth context
+  const [userId, setUserId] = useState<number | null>(null);
 
   // Статистик тооцоолох
   const meetingStats = useMemo(() => {
@@ -74,7 +74,26 @@ export default function DirectorMeetingPage() {
 
   useEffect(() => {
     fetchManagers();
+    fetchCurrentUserId();
   }, []);
+
+  const fetchCurrentUserId = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id')
+        .order('id', { ascending: true })
+        .limit(1);
+
+      if (!error && data && data.length > 0) {
+        setUserId(Number(data[0].id));
+      } else {
+        setUserId(1);
+      }
+    } catch {
+      setUserId(1);
+    }
+  };
 
   const fetchManagers = async () => {
     try {
@@ -141,10 +160,12 @@ export default function DirectorMeetingPage() {
 
   // Fetch notification count
   useEffect(() => {
+    if (userId === null) return;
     getUnreadNotificationCount(userId).then(setNotificationCount);
   }, [userId]);
 
   const fetchMeetings = async () => {
+    if (userId === null) return;
     try {
       const response = await fetch(`/api/meetings?userId=${userId}&userRole=manager`);
       const data = await response.json();
@@ -170,6 +191,11 @@ export default function DirectorMeetingPage() {
   };
 
   const handleSend = async () => {
+    if (userId === null) {
+      alert('Хэрэглэгчийн мэдээлэл ачаалж байна. Түр хүлээгээд дахин оролдоно уу.');
+      return;
+    }
+
     if (!newMeeting.title || !newMeeting.date || !newMeeting.location) {
       alert('Бүх талбарыг бөглөнө үү!');
       return;
@@ -219,6 +245,27 @@ export default function DirectorMeetingPage() {
     }
   };
 
+  const handleCancelMeeting = async () => {
+    if (!selectedMeeting) return;
+    const ok = confirm("Энэ хурлыг цуцалж (устгаж) болох уу?");
+    if (!ok) return;
+
+    try {
+      const response = await fetch(`/api/meetings/${selectedMeeting.id}`, {
+        method: "DELETE",
+      });
+      if (response.ok) {
+        await fetchMeetings();
+        setSelectedMeeting(null);
+      } else {
+        alert("Хурал устгахад алдаа гарлаа.");
+      }
+    } catch (error) {
+      console.error("Error deleting meeting:", error);
+      alert("Хурал устгахад алдаа гарлаа.");
+    }
+  };
+
   return (
     <DirectorShell
       currentPath="/director/meeting"
@@ -227,7 +274,7 @@ export default function DirectorMeetingPage() {
       description="Өөрийн оролцох хурал, зохион байгуулагч, хугацаа болон байршлыг нэг ижил загвартайгаар харж, шаардлагатай үед шинэ уулзалт үүсгэнэ."
       stats={meetingStats}
       notifications={notificationCount}
-      userId={userId}
+      userId={userId ?? 1}
       action={
         <button
           type="button"
@@ -443,6 +490,12 @@ export default function DirectorMeetingPage() {
 
             {/* Action Buttons */}
             <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                onClick={handleCancelMeeting}
+                className="rounded-full bg-rose-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-rose-700"
+              >
+                Хурал цуцлах
+              </button>
               <button
                 onClick={() => setSelectedMeeting(null)}
                 className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-50"

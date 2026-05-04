@@ -4,20 +4,17 @@ import { supabaseServer } from '@/lib/supabase-server';
 // PUT - Update a meeting (for manager reactions/approvals)
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const meetingId = params.id;
+    const { id: meetingId } = await context.params;
     const body = await request.json();
-    const { status, manager_reaction, manager_comment } = body;
+    const { status } = body;
 
     const { data, error } = await supabaseServer
       .from('meetings')
       .update({
         status,
-        manager_reaction,
-        manager_comment,
-        manager_reaction_at: manager_reaction ? new Date().toISOString() : null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', meetingId)
@@ -39,10 +36,10 @@ export async function PUT(
 // DELETE - Delete a meeting
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const meetingId = params.id;
+    const { id: meetingId } = await context.params;
 
     const { error } = await supabaseServer
       .from('meetings')

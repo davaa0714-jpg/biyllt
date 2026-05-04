@@ -62,3 +62,69 @@ export async function notifyManagers(
     await createNotification(managerId, title, message, type, link);
   }
 }
+
+export async function notifyTeamMembersAboutMeeting(
+  teamId: number | null,
+  meetingTitle: string,
+  organizerId: number
+): Promise<void> {
+  try {
+    let userIds: number[] = [];
+
+    if (teamId) {
+      // Get all team members
+      const { data: teamMembers, error } = await supabase
+        .from('team_members')
+        .select('user_id')
+        .eq('team_id', teamId);
+
+      if (error) {
+        console.error('Error fetching team members:', error);
+        return;
+      }
+
+      userIds = teamMembers?.map(tm => tm.user_id) || [];
+    } else {
+      // If no team, get all users except organizer
+      const { data: allUsers, error } = await supabase
+        .from('users')
+        .select('id')
+        .neq('id', organizerId);
+
+      if (error) {
+        console.error('Error fetching users:', error);
+        return;
+      }
+
+      userIds = allUsers?.map(u => u.id) || [];
+    }
+
+    if (userIds.length === 0) {
+      console.warn('No users found to notify about meeting');
+      return;
+    }
+
+    // Notify all users except the organizer
+    const notificationPromises = userIds
+      .filter(userId => userId !== organizerId)
+      .map(userId =>
+        createNotification(
+          userId,
+          'Шинэ хурал нэмэгдсэн',
+          `"${meetingTitle}" гэсэн шинэ хурал үүсэгдлээ`,
+          'meeting'
+        )
+      );
+
+    const results = await Promise.allSettled(notificationPromises);
+    
+    const failures = results.filter(r => r.status === 'rejected');
+    if (failures.length > 0) {
+      console.error(`Failed to send ${failures.length} notifications:`, failures);
+    } else {
+      console.log(`Successfully notified ${userIds.length - 1} users about new meeting`);
+    }
+  } catch (error) {
+    console.error('Error notifying team members about meeting:', error);
+  }
+}

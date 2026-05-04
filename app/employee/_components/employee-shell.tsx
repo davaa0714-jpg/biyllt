@@ -23,6 +23,7 @@ const sidebarLinks = [
   { href: "/employee/tasks", label: "Даалгавар", icon: "TK" },
   { href: "/employee/fulfillment", label: "Биелэлт", icon: "FL" },
   { href: "/employee/meeting", label: "Хурал", icon: "MT" },
+  { href: "/employee/notifications", label: "Мэдэгдэл", icon: "NT" },
 ];
 
 export function EmployeeShell({

@@ -1,8 +1,9 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EmployeeShell } from "../_components/employee-shell";
+import { supabase } from "@/lib/supabase";
 
 type NotificationItem = {
   id: string;
@@ -28,25 +29,43 @@ function getTypeIcon(type: NotificationItem["type"]) {
   return "ℹ";
 }
 
-// Employee user ID (in real app, get from auth context)
-const CURRENT_USER_ID = 4; // Ажилтан Сарнай's ID
-
-export default function EmployeeNotificationsPage() {
+export default function ManagerNotificationsPage() {
   const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [userId, setUserId] = useState<number | null>(null);
 
-  // Fetch notifications from database
   useEffect(() => {
-    fetchNotifications();
+    fetchCurrentUserId();
   }, []);
 
-  const fetchNotifications = async () => {
+  useEffect(() => {
+    if (userId === null) return;
+    fetchNotifications(userId);
+  }, [userId]);
+
+  const fetchCurrentUserId = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("users")
+        .select("id").eq("role", "employee").order("id", { ascending: true }).limit(1);
+
+      if (!error && data && data.length > 0) {
+        setUserId(Number(data[0].id));
+      } else {
+        setUserId(4);
+      }
+    } catch {
+      setUserId(4);
+    }
+  };
+
+  const fetchNotifications = async (targetUserId: number) => {
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/notifications?user_id=${CURRENT_USER_ID}`);
-      
+      const response = await fetch(`/api/notifications?user_id=${targetUserId}`);
+
       if (response.ok) {
         const data = await response.json();
         const transformed = data.notifications.map((n: any) => ({
@@ -86,7 +105,7 @@ export default function EmployeeNotificationsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ is_read: true }),
         });
-        
+
         setNotifications((prev) =>
           prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
         );
@@ -94,7 +113,7 @@ export default function EmployeeNotificationsPage() {
         console.error("Error marking as read:", err);
       }
     }
-    
+
     if (notification.link) {
       router.push(notification.link);
     }
@@ -107,10 +126,8 @@ export default function EmployeeNotificationsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_read: true }),
       });
-      
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-      );
+
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
     } catch (err) {
       console.error("Error marking as read:", err);
     }
@@ -119,7 +136,7 @@ export default function EmployeeNotificationsPage() {
   const markAllAsRead = async () => {
     try {
       const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.id);
-      
+
       await Promise.all(
         unreadIds.map((id) =>
           fetch(`/api/notifications?id=${id}`, {
@@ -129,7 +146,7 @@ export default function EmployeeNotificationsPage() {
           })
         )
       );
-      
+
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     } catch (err) {
       console.error("Error marking all as read:", err);
@@ -138,10 +155,7 @@ export default function EmployeeNotificationsPage() {
 
   const deleteNotification = async (id: string) => {
     try {
-      const response = await fetch(`/api/notifications?id=${id}`, {
-        method: "DELETE",
-      });
-      
+      const response = await fetch(`/api/notifications?id=${id}`, { method: "DELETE" });
       if (response.ok) {
         setNotifications((prev) => prev.filter((n) => n.id !== id));
       }
@@ -168,10 +182,7 @@ export default function EmployeeNotificationsPage() {
             {unreadCount > 0 ? `${unreadCount} шинэ мэдэгдэл` : "Бүх мэдэгдэл уншигдсан"}
           </h2>
           {unreadCount > 0 && (
-            <button
-              onClick={markAllAsRead}
-              className="text-sm text-slate-600 hover:text-slate-950 transition"
-            >
+            <button onClick={markAllAsRead} className="text-sm text-slate-600 hover:text-slate-950 transition">
               Бүгдийг уншсан болгох
             </button>
           )}
@@ -188,7 +199,9 @@ export default function EmployeeNotificationsPage() {
               <p className="text-4xl mb-3">⚠️</p>
               <p>{error}</p>
               <button
-                onClick={fetchNotifications}
+                onClick={() => {
+                  if (userId !== null) fetchNotifications(userId);
+                }}
                 className="mt-4 text-sm text-slate-600 hover:text-slate-950 underline"
               >
                 Дахин оролдох
@@ -205,9 +218,7 @@ export default function EmployeeNotificationsPage() {
                 key={notification.id}
                 onClick={() => handleNotificationClick(notification)}
                 className={`rounded-2xl border p-4 transition cursor-pointer hover:shadow-md ${
-                  notification.isRead
-                    ? "bg-slate-50 border-slate-200 opacity-75"
-                    : getTypeClasses(notification.type)
+                  notification.isRead ? "bg-slate-50 border-slate-200 opacity-75" : getTypeClasses(notification.type)
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -216,9 +227,7 @@ export default function EmployeeNotificationsPage() {
                     <div className="flex items-center justify-between">
                       <h3 className={`font-semibold ${notification.isRead ? "text-slate-700" : "text-slate-950"}`}>
                         {notification.title}
-                        {!notification.isRead && (
-                          <span className="ml-2 inline-block w-2 h-2 rounded-full bg-red-500"></span>
-                        )}
+                        {!notification.isRead && <span className="ml-2 inline-block w-2 h-2 rounded-full bg-red-500"></span>}
                       </h3>
                       <span className="text-xs text-slate-500">{notification.date}</span>
                     </div>
@@ -227,17 +236,11 @@ export default function EmployeeNotificationsPage() {
                     </p>
                     <div className="mt-3 flex gap-2">
                       {!notification.isRead && (
-                        <button
-                          onClick={() => markAsRead(notification.id)}
-                          className="text-xs font-medium text-slate-600 hover:text-slate-950 transition"
-                        >
+                        <button onClick={() => markAsRead(notification.id)} className="text-xs font-medium text-slate-600 hover:text-slate-950 transition">
                           Уншсан болгох
                         </button>
                       )}
-                      <button
-                        onClick={() => deleteNotification(notification.id)}
-                        className="text-xs font-medium text-slate-400 hover:text-red-600 transition"
-                      >
+                      <button onClick={() => deleteNotification(notification.id)} className="text-xs font-medium text-slate-400 hover:text-red-600 transition">
                         Устгах
                       </button>
                     </div>
@@ -251,3 +254,6 @@ export default function EmployeeNotificationsPage() {
     </EmployeeShell>
   );
 }
+
+
+

@@ -113,6 +113,27 @@ export default function EmployeeMeetingPage() {
     }
   };
 
+  const handleCancelMeeting = async () => {
+    if (!selectedMeeting) return;
+    const ok = confirm("Энэ хурлыг цуцалж (устгаж) болох уу?");
+    if (!ok) return;
+
+    try {
+      const response = await fetch(`/api/meetings/${selectedMeeting.id}`, {
+        method: "DELETE",
+      });
+      if (response.ok) {
+        await fetchMeetings();
+        setSelectedMeeting(null);
+      } else {
+        alert("Хурал устгахад алдаа гарлаа.");
+      }
+    } catch (error) {
+      console.error("Error deleting meeting:", error);
+      alert("Хурал устгахад алдаа гарлаа.");
+    }
+  };
+
   return (
     <EmployeeShell
       currentPath="/employee/meeting"
@@ -454,6 +475,12 @@ export default function EmployeeMeetingPage() {
 
             {/* Action Buttons */}
             <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                onClick={handleCancelMeeting}
+                className="rounded-full bg-rose-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-rose-700"
+              >
+                Хурал цуцлах
+              </button>
               <button
                 onClick={() => setSelectedMeeting(null)}
                 className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-50"

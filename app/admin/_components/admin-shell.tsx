@@ -20,6 +20,7 @@ const sidebarLinks = [
   { href: "/admin/users", label: "Хэрэглэгчид", icon: "👥" },
   { href: "/admin/tasks", label: "Даалгавар", icon: "📋" },
   { href: "/admin/meeting", label: "Хурал", icon: "👥" },
+  { href: "/admin/notifications", label: "Мэдэгдэл", icon: "🔔" },
 ];
 
 export function AdminShell({

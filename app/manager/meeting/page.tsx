@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { ManagerShell } from "../_components/manager-shell";
 import { getUnreadNotificationCount } from "@/app/_lib/notifications";
 import { VoiceRecorder } from "@/app/_components/voice-recorder";
+import { supabase } from "@/lib/supabase";
 
 type MeetingStatus = "Төлөвлөсөн" | "Баталгаажсан" | "Цуцлагдсан";
 
@@ -32,7 +33,7 @@ function getStatusClasses(status: MeetingStatus) {
 
 export default function ManagerMeetingPage() {
   const [notificationCount, setNotificationCount] = useState(0);
-  const userId = 2; // TODO: Get from auth context
+  const [userId, setUserId] = useState<number | null>(null);
   const [items, setItems] = useState<MeetingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -55,6 +56,34 @@ export default function ManagerMeetingPage() {
   // Таб state
   const [activeTab, setActiveTab] = useState<'all' | 'team'>('all');
 
+  const fetchCurrentUserId = async () => {
+    try {
+      const auth = await supabase.auth.getUser();
+      const email = auth.data.user?.email;
+      if (email) {
+        const { data, error } = await supabase
+          .from("users")
+          .select("id")
+          .eq("email", email)
+          .single();
+        if (!error && data?.id) {
+          setUserId(Number(data.id));
+          return;
+        }
+      }
+
+      const { data } = await supabase
+        .from("users")
+        .select("id")
+        .eq("role", "manager")
+        .order("id", { ascending: true })
+        .limit(1);
+      setUserId(data?.[0]?.id ? Number(data[0].id) : 2);
+    } catch {
+      setUserId(2);
+    }
+  };
+
   // Багийн хуралнууд
   const teamMeetings = items.filter(item => 
     item.title.includes('Багийн') || 
@@ -66,6 +95,11 @@ export default function ManagerMeetingPage() {
   const otherMeetings = items.filter(item => !teamMeetings.includes(item));
 
   const handleSend = async () => {
+    if (userId === null) {
+      alert("Хэрэглэгчийн мэдээлэл ачаалж байна. Түр хүлээгээд дахин оролдоно уу.");
+      return;
+    }
+
     if (!newMeeting.title.trim() || !newMeeting.date) {
       alert("Гарчиг, огноо оруулна уу");
       return;
@@ -119,13 +153,42 @@ export default function ManagerMeetingPage() {
     }
   };
 
+  const handleCancelMeeting = async () => {
+    if (!selectedMeeting) return;
+    const ok = confirm("Энэ хурлыг цуцалж (устгаж) болох уу?");
+    if (!ok) return;
+
+    try {
+      const response = await fetch(`/api/meetings/${selectedMeeting.id}`, {
+        method: "DELETE",
+      });
+      if (response.ok) {
+        await fetchMeetings();
+        setSelectedMeeting(null);
+        setShowReactionForm(false);
+      } else {
+        const data = await response.json().catch(() => ({}));
+        alert(`Хурал устгахад алдаа гарлаа: ${data?.error || "Unknown error"}`);
+      }
+    } catch (error) {
+      console.error("Error deleting meeting:", error);
+      alert("Хурал устгахад алдаа гарлаа.");
+    }
+  };
+
   // Fetch notification count and meetings
   useEffect(() => {
+    fetchCurrentUserId();
+  }, []);
+
+  useEffect(() => {
+    if (userId === null) return;
     getUnreadNotificationCount(userId).then(setNotificationCount);
     fetchMeetings();
   }, [userId]);
 
   const fetchMeetings = async () => {
+    if (userId === null) return;
     try {
       const response = await fetch(`/api/meetings?userId=${userId}&userRole=manager`);
       const data = await response.json();
@@ -166,7 +229,7 @@ export default function ManagerMeetingPage() {
         { label: "Цуцлагдсан", value: "0" },
       ]}
       notifications={notificationCount}
-      userId={userId}
+      userId={userId ?? 2}
       action={
         <button
           type="button"
@@ -474,7 +537,7 @@ export default function ManagerMeetingPage() {
               <p className="mb-4 text-xs uppercase tracking-[0.3em] text-slate-400">Дуу бичлэг</p>
               <VoiceRecorder
                 meetingId={selectedMeeting.meeting_id}
-                userId={userId}
+                userId={userId ?? 2}
                 onRecordingSaved={() => {
                   console.log("Recording saved for meeting:", selectedMeeting.meeting_id);
                 }}
@@ -539,6 +602,12 @@ export default function ManagerMeetingPage() {
 
             {/* Action Buttons */}
             <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                onClick={handleCancelMeeting}
+                className="rounded-full bg-rose-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-rose-700"
+              >
+                Хурал цуцлах
+              </button>
               <button
                 onClick={() => setShowReactionForm(!showReactionForm)}
                 className="rounded-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"

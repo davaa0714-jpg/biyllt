@@ -1,130 +1,31 @@
-"use client";
+﻿"use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ManagerShell } from "../_components/manager-shell";
 import { getUnreadNotificationCount } from "@/app/_lib/notifications";
+import { supabase } from "@/lib/supabase";
 
 type TaskStatus = "Эхэлсэн" | "Зассан" | "Эсхийг" | "Дууссан";
 type TaskFilter = "all" | "in_progress" | "pending" | "completed";
+
+type WorkAssignment = {
+  id: number;
+  task_code: string;
+  title: string;
+  description?: string;
+  created_by: number;
+  assigned_to: number;
+  due_date: string;
+  status: string;
+};
 
 type TaskItem = {
   id: string;
   title: string;
   status: TaskStatus;
   due: string;
-  owner: string;
-  assignedBy: string;
   description: string;
 };
-
-type Employee = {
-  id: string;
-  name: string;
-  role: string;
-  tasksCompleted: number;
-  tasksInProgress: number;
-  tasksPending: number;
-  totalTasks: number;
-  completionRate: number;
-  avatar: string;
-};
-
-const employees: Employee[] = [
-  {
-    id: "E-001",
-    name: "Бат",
-    role: "Ажилтан",
-    tasksCompleted: 12,
-    tasksInProgress: 3,
-    tasksPending: 1,
-    totalTasks: 16,
-    completionRate: 75,
-    avatar: "БТ",
-  },
-  {
-    id: "E-002",
-    name: "Сарнай",
-    role: "Ажилтан",
-    tasksCompleted: 15,
-    tasksInProgress: 2,
-    tasksPending: 0,
-    totalTasks: 17,
-    completionRate: 88,
-    avatar: "СН",
-  },
-  {
-    id: "E-003",
-    name: "Дорж",
-    role: "Ажилтан",
-    tasksCompleted: 10,
-    tasksInProgress: 4,
-    tasksPending: 2,
-    totalTasks: 16,
-    completionRate: 63,
-    avatar: "ДЖ",
-  },
-  {
-    id: "E-004",
-    name: "Номин",
-    role: "Ажилтан",
-    tasksCompleted: 14,
-    tasksInProgress: 3,
-    tasksPending: 1,
-    totalTasks: 18,
-    completionRate: 78,
-    avatar: "НМ",
-  },
-  {
-    id: "E-005",
-    name: "Тэмүүжин",
-    role: "Менежер",
-    tasksCompleted: 8,
-    tasksInProgress: 5,
-    tasksPending: 2,
-    totalTasks: 15,
-    completionRate: 53,
-    avatar: "ТЖ",
-  },
-];
-
-const managerTasks: TaskItem[] = [
-  {
-    id: "M-301",
-    title: "Багийн хуваарь шинэчлэх",
-    status: "Эхэлсэн",
-    due: "2026-04-19",
-    owner: "Менежер Тэмүүжин",
-    assignedBy: "Директор Энх",
-    description: "Багийн ажилтнуудын хуваарийг шинэчилж, оновчтой болгох.",
-  },
-  {
-    id: "M-302",
-    title: "Төсөл бүрийн тайлан боловсруулах",
-    status: "Зассан",
-    due: "2026-04-22",
-    owner: "Менежер Тэмүүжин",
-    assignedBy: "Директор Энх",
-    description: "Бүх төслийн тайланг нэгтгэн, дүгнэлт гаргах.",
-  },
-  {
-    id: "M-303",
-    title: "Ресурс хуваарилалт хянах",
-    status: "Эсхийг",
-    due: "2026-04-20",
-    owner: "Менежер Тэмүүжин",
-    assignedBy: "Санхүүгийн алба",
-    description: "Багийн нөөцийн хуваарилалтыг хянаж, зохицуулах.",
-  },
-  {
-    id: "M-304",
-    title: "Ажилтнуудын гүйцэтгэлийг үнэлэх",
-    status: "Дууссан",
-    due: "2026-04-25",
-    owner: "Менежер Тэмүүжин",
-    assignedBy: "Хүний нөөц",
-    description: "Багийн гишүүдийн сарын гүйцэтгэлийг үнэлж, тайлан гаргах.",
-  },
-];
 
 const filterLabels: Record<TaskFilter, string> = {
   all: "Бүгд",
@@ -140,248 +41,162 @@ function getStatusClasses(status: TaskStatus) {
   return "bg-blue-100 text-blue-700";
 }
 
-function TaskDetailCard({ task }: { task: TaskItem }) {
-  return (
-    <div className="rounded-[28px] border border-slate-200 bg-white p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div>
-          <p className="text-xs uppercase tracking-[0.3em] text-slate-400">{task.id}</p>
-          <h3 className="mt-2 text-xl font-semibold text-slate-950">{task.title}</h3>
-        </div>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClasses(task.status)}`}>
-          {task.status}
-        </span>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl bg-slate-50 p-4">
-          <p className="text-xs text-slate-400 uppercase tracking-[0.24em]">Хугацаа</p>
-          <p className="mt-2 font-medium text-slate-950">{task.due}</p>
-        </div>
-        <div className="rounded-2xl bg-slate-50 p-4">
-          <p className="text-xs text-slate-400 uppercase tracking-[0.24em]">Хариуцагч</p>
-          <p className="mt-2 font-medium text-slate-950">{task.owner}</p>
-        </div>
-        <div className="rounded-2xl bg-slate-50 p-4">
-          <p className="text-xs text-slate-400 uppercase tracking-[0.24em]">Даалгасан</p>
-          <p className="mt-2 font-medium text-slate-950">{task.assignedBy}</p>
-        </div>
-        <div className="rounded-2xl bg-slate-50 p-4 md:col-span-2">
-          <p className="text-xs text-slate-400 uppercase tracking-[0.24em]">Тайлбар</p>
-          <p className="mt-2 font-medium leading-7 text-slate-950">{task.description}</p>
-        </div>
-      </div>
-    </div>
-  );
+function mapStatus(status: string): TaskStatus {
+  if (status === "completed") return "Дууссан";
+  if (status === "in_progress") return "Зассан";
+  if (status === "blocked") return "Эсхийг";
+  return "Эхэлсэн";
 }
 
 export default function ManagerTasksPage() {
+  const [userId, setUserId] = useState<number>(0);
   const [notificationCount, setNotificationCount] = useState(0);
-  const userId = 2; // TODO: Get from auth context
-  const [selectedId, setSelectedId] = useState(managerTasks[0].id);
+  const [showTaskForm, setShowTaskForm] = useState(false);
+  const [assignments, setAssignments] = useState<WorkAssignment[]>([]);
+  const [employees, setEmployees] = useState<{ id: number; name: string }[]>([]);
+  const [selectedId, setSelectedId] = useState("");
   const [activeFilter, setActiveFilter] = useState<TaskFilter>("all");
+  const [taskData, setTaskData] = useState({ title: "", description: "", assignedTo: "", dueDate: "" });
 
-  const filteredTasks = useMemo(() => {
-    if (activeFilter === "in_progress") {
-      return managerTasks.filter((task) => task.status === "Эхэлсэн" || task.status === "Зассан");
-    }
-    if (activeFilter === "pending") {
-      return managerTasks.filter((task) => task.status === "Эсхийг");
-    }
-    if (activeFilter === "completed") {
-      return managerTasks.filter((task) => task.status === "Дууссан");
-    }
-    return managerTasks;
-  }, [activeFilter]);
+  useEffect(() => {
+    fetchCurrentUserId();
+  }, []);
 
-  const selectedItem = filteredTasks.find((item) => item.id === selectedId) ?? filteredTasks[0];
+  useEffect(() => {
+    if (!userId) return;
+    getUnreadNotificationCount(userId).then(setNotificationCount);
+    fetchAssignments();
+    fetchEmployees();
+  }, [userId]);
+
+  const fetchCurrentUserId = async () => {
+    const { data } = await supabase.from("users").select("id").order("id", { ascending: true }).limit(1);
+    const id = Number(data?.[0]?.id || 1);
+    setUserId(id);
+  };
+
+  const fetchAssignments = async () => {
+    const { data } = await supabase
+      .from("tasks")
+      .select("id, task_code, title, description, created_by, assigned_to, due_date, status")
+      .eq("created_by", userId)
+      .order("created_at", { ascending: false });
+
+    const rows = (data || []) as WorkAssignment[];
+    setAssignments(rows);
+    if (rows.length > 0) setSelectedId(rows[0].task_code);
+  };
+
+  const fetchEmployees = async () => {
+    const { data } = await supabase.from("users").select("id,name").order("name");
+    const filtered = (data || []).filter((u: any) => String(u.name || "").includes("Ажилтан"));
+    setEmployees(filtered as { id: number; name: string }[]);
+  };
+
+  const handleCreateTask = async () => {
+    if (!taskData.title.trim() || !taskData.assignedTo || !taskData.dueDate) return;
+
+    const assignedToId = Number(taskData.assignedTo);
+    const safeStatus = "new";
+    const { error } = await supabase.from("tasks").insert({
+      task_code: `AS-${Date.now().toString().slice(-6)}`,
+      title: taskData.title,
+      description: taskData.description,
+      created_by: userId,
+      assigned_to: assignedToId,
+      due_date: `${taskData.dueDate}T09:00:00Z`,
+      status: safeStatus,
+      priority: "medium",
+    });
+
+    if (error) {
+      alert(`Алдаа: ${error.message}`);
+      return;
+    }
+
+    await fetch("/api/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: assignedToId,
+        title: "Шинэ даалгавар",
+        message: `Менежер танд шинэ даалгавар өглөө: ${taskData.title}`,
+        type: "task",
+        link: "/employee/tasks",
+      }),
+    });
+
+    setTaskData({ title: "", description: "", assignedTo: "", dueDate: "" });
+    setShowTaskForm(false);
+    fetchAssignments();
+  };
+
+  const list: TaskItem[] = useMemo(() => {
+    const mapped = assignments.map((a) => ({
+      id: a.task_code,
+      title: a.title,
+      status: (a.status === "completed" ? "Дууссан" : a.status === "in_progress" ? "Зассан" : a.status === "pending" ? "Эсхийг" : "Эхэлсэн") as TaskStatus,
+      due: String(a.due_date || ""),
+      description: a.description || "",
+    }));
+
+    if (activeFilter === "in_progress") return mapped.filter((t) => t.status === "Эхэлсэн" || t.status === "Зассан");
+    if (activeFilter === "pending") return mapped.filter((t) => t.status === "Эсхийг");
+    if (activeFilter === "completed") return mapped.filter((t) => t.status === "Дууссан");
+    return mapped;
+  }, [assignments, activeFilter]);
+
+  const selected = list.find((i) => i.id === selectedId) || list[0];
 
   return (
-    <ManagerShell
-      currentPath="/manager/tasks"
-      kicker="Tasks"
-      title="Менежерийн даалгаврууд"
-      description="Багийн даалгавруудыг хянаж, статусыг шинэчилж, ажилтнуудад удирдамж өгнө."
-      stats={[
-        { label: "Нийт даалгавар", value: "4" },
-        { label: "Идэвхтэй", value: "2" },
-        { label: "Хүлээгдэж буй", value: "1" },
-      ]}
-      noteText="Шүүлтүүр ашиглаад идэвхтэй болон хүлээгдэж буй даалгавруудаа түрүүлж хараарай."
-      notifications={notificationCount}
-      userId={userId}
-    >
+    <ManagerShell currentPath="/manager/tasks" kicker="Tasks" title="Менежерийн даалгавар" description="Даалгавар үүсгэж, ажилтан руу илгээнэ." notifications={notificationCount} userId={userId}>
       <section className="grid gap-6 xl:grid-cols-[0.78fr_1.22fr]">
-        <div className="space-y-6">
-          <article className="rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <p className="text-xs uppercase tracking-[0.3em] text-slate-400">Багийн гүйцэтгэл</p>
-                <h2 className="mt-2 text-2xl font-semibold text-slate-950">Хамгийн идэвхтэй ажилтан</h2>
-              </div>
-              <span className="text-2xl">🏆</span>
-            </div>
-
-            <div className="space-y-3">
-              {employees
-                .sort((a, b) => b.completionRate - a.completionRate)
-                .slice(0, 3)
-                .map((emp, index) => (
-                <div key={emp.id} className="flex items-center gap-4 p-3 rounded-2xl bg-slate-50">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                    index === 0 ? "bg-amber-100 text-amber-700" :
-                    index === 1 ? "bg-slate-200 text-slate-700" :
-                    index === 2 ? "bg-orange-100 text-orange-700" :
-                    "bg-slate-100 text-slate-600"
-                  }`}>
-                    {index + 1}
-                  </div>
-                  <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
-                    {emp.avatar}
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold text-slate-950">{emp.name}</p>
-                    <p className="text-xs text-slate-500">{emp.tasksCompleted} даалгавар биелүүлсэн</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-slate-950">{emp.completionRate}%</p>
-                    <p className="text-xs text-slate-400">биелэлт</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-200">
-              <p className="text-xs uppercase tracking-[0.2em] text-slate-400 mb-3">Багийн нийт статистик</p>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-2xl bg-emerald-50 p-3 text-center">
-                  <p className="text-xl font-bold text-emerald-700">
-                    {employees.reduce((acc, e) => acc + e.tasksCompleted, 0)}
-                  </p>
-                  <p className="text-xs text-emerald-600">Дууссан</p>
-                </div>
-                <div className="rounded-2xl bg-blue-50 p-3 text-center">
-                  <p className="text-xl font-bold text-blue-700">
-                    {employees.reduce((acc, e) => acc + e.tasksInProgress, 0)}
-                  </p>
-                  <p className="text-xs text-blue-600">Хийж буй</p>
-                </div>
-                <div className="rounded-2xl bg-amber-50 p-3 text-center">
-                  <p className="text-xl font-bold text-amber-700">
-                    {employees.reduce((acc, e) => acc + e.tasksPending, 0)}
-                  </p>
-                  <p className="text-xs text-amber-600">Хүлээгдэж буй</p>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <article className="rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.3em] text-slate-400">Жагсаалт</p>
-            <h2 className="mt-2 text-2xl font-semibold text-slate-950">{filteredTasks.length} даалгавар</h2>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            {(Object.keys(filterLabels) as TaskFilter[]).map((filterKey) => (
-              <button
-                key={filterKey}
-                type="button"
-                onClick={() => {
-                  setActiveFilter(filterKey);
-                  setSelectedId(filteredTasks.length > 0 ? filteredTasks[0].id : managerTasks[0].id);
-                }}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                  activeFilter === filterKey
-                    ? "bg-slate-950 text-white"
-                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {filterLabels[filterKey]}
-              </button>
+        <article className="rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-semibold text-slate-950">{list.length} даалгавар</h2>
+            <button onClick={() => setShowTaskForm(true)} className="rounded-full bg-blue-600 text-white px-4 py-2 text-sm">Шинэ даалгавар</button>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {(Object.keys(filterLabels) as TaskFilter[]).map((k) => (
+              <button key={k} onClick={() => setActiveFilter(k)} className="rounded-full border px-3 py-1 text-xs">{filterLabels[k]}</button>
             ))}
           </div>
-
-          <div className="mt-6 space-y-3">
-            {filteredTasks.map((task) => (
-              <button
-                key={task.id}
-                type="button"
-                onClick={() => setSelectedId(task.id)}
-                className={`w-full rounded-[24px] border p-4 text-left transition ${
-                  selectedId === task.id
-                    ? "border-slate-950 bg-slate-950 text-white shadow-lg"
-                    : "border-slate-200 bg-white text-slate-950 hover:border-slate-300"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex-1">
-                    <p className={`text-xs uppercase tracking-[0.24em] ${selectedId === task.id ? "text-slate-300" : "text-slate-400"}`}>
-                      {task.id}
-                    </p>
-                    <h3 className="mt-2 text-sm font-semibold leading-snug">{task.title}</h3>
-                  </div>
-                  <span className={`rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap ${
-                    selectedId === task.id ? "bg-white/15 text-white" : getStatusClasses(task.status)
-                  }`}>
-                    {task.status}
-                  </span>
-                </div>
-
-                <div className={`mt-3 space-y-1 text-xs ${selectedId === task.id ? "text-slate-200" : "text-slate-600"}`}>
-                  <p>📌 {task.assignedBy}</p>
-                  <p>⏰ {task.due}</p>
-                </div>
+          <div className="mt-4 space-y-2">
+            {list.map((t) => (
+              <button key={t.id} onClick={() => setSelectedId(t.id)} className="w-full rounded-xl border p-3 text-left">
+                <div className="flex justify-between"><span>{t.title}</span><span className={`rounded-full px-2 py-1 text-xs ${getStatusClasses(t.status)}`}>{t.status}</span></div>
               </button>
             ))}
           </div>
         </article>
-        </div>
-
         <article className="rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.3em] text-slate-400">Дэлгэрэнгүй</p>
-              <h2 className="mt-2 text-2xl font-semibold text-slate-950">{selectedItem?.title || "Сонгоно уу"}</h2>
-            </div>
-            {selectedItem && (
-              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClasses(selectedItem.status)}`}>
-                {selectedItem.status}
-              </span>
-            )}
-          </div>
-
-          <div className="mt-6">
-            {selectedItem ? (
-              <TaskDetailCard task={selectedItem} />
-            ) : (
-              <div className="rounded-2xl bg-slate-50 px-6 py-8 text-center text-slate-600">
-                <p>Жагсаалтаас даалгавар сонгоно уу</p>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={!selectedItem}
-              className="rounded-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Биелэлт харах
-            </button>
-            <button
-              type="button"
-              className="rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-50"
-            >
-              Тэмдэглэл нэмэх
-            </button>
-            <button
-              type="button"
-              className="rounded-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-            >
-              Батлах
-            </button>
-          </div>
+          {selected ? <><h3 className="text-xl font-semibold">{selected.title}</h3><p className="mt-2 text-sm text-slate-600">{selected.description}</p><p className="mt-2 text-xs text-slate-500">{selected.due}</p></> : <p>Сонгоно уу</p>}
         </article>
       </section>
+
+      {showTaskForm && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-xl">
+            <h3 className="text-xl font-semibold mb-4">Шинэ даалгавар</h3>
+            <div className="space-y-3">
+              <input value={taskData.title} onChange={(e) => setTaskData((s) => ({ ...s, title: e.target.value }))} placeholder="Гарчиг" className="w-full border rounded p-2" />
+              <textarea value={taskData.description} onChange={(e) => setTaskData((s) => ({ ...s, description: e.target.value }))} placeholder="Тайлбар" className="w-full border rounded p-2" />
+              <select value={taskData.assignedTo} onChange={(e) => setTaskData((s) => ({ ...s, assignedTo: e.target.value }))} className="w-full border rounded p-2">
+                <option value="">Ажилтан сонгох</option>
+                {employees.map((e) => <option key={e.id} value={String(e.id)}>{e.name}</option>)}
+              </select>
+              <input type="date" value={taskData.dueDate} onChange={(e) => setTaskData((s) => ({ ...s, dueDate: e.target.value }))} className="w-full border rounded p-2" />
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button onClick={handleCreateTask} className="bg-emerald-600 text-white px-4 py-2 rounded">Үүсгээд илгээх</button>
+              <button onClick={() => setShowTaskForm(false)} className="border px-4 py-2 rounded">Цуцлах</button>
+            </div>
+          </div>
+        </div>
+      )}
     </ManagerShell>
   );
 }
+
+
+

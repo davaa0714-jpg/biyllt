@@ -8,6 +8,13 @@ import { getUnreadNotificationCount } from "@/app/_lib/notifications";
 type FulfillmentStatus = "Ноорог" | "Хадгалсан" | "Илгээсэн";
 type Role = "Ажилтан";
 
+type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+};
+
 type Comment = {
   id: string;
   author: string;
@@ -302,6 +309,22 @@ export default function ManagerFulfillmentPage() {
     getUnreadNotificationCount(userId).then(setNotificationCount);
   }, [userId]);
 
+  // Fetch users for recipient selection
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        const response = await fetch("/api/fulfillments");
+        if (response.ok) {
+          const data = await response.json();
+          setUsers(data.users || []);
+        }
+      } catch (error) {
+        console.error("Failed to fetch users:", error);
+      }
+    };
+    fetchUsers();
+  }, []);
+
   const fulfillmentStats = useMemo(() => {
     return drafts[selectedId];
   }, [drafts, selectedId]);
@@ -322,8 +345,75 @@ export default function ManagerFulfillmentPage() {
   };
 
   const handleSendCurrent = () => {
-    setMessage(`${selectedId} дээр хийсэн засварыг амжилттай баталгаажууллаа.`);
-    setTimeout(() => setMessage(""), 2500);
+    // Show modal to select recipient
+    setShowRecipientModal(true);
+    setSelectedRecipient(null);
+  };
+
+  const handleSendWithRecipient = async () => {
+    if (!selectedRecipient || !selectedId) {
+      setMessage("Хүлээн авагчийг сонгоно уу.");
+      setTimeout(() => setMessage(""), 2500);
+      return;
+    }
+
+    try {
+      const selectedItem = fulfillments.find((item) => item.id === selectedId);
+      if (!selectedItem) return;
+
+      const response = await fetch("/api/fulfillments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fulfillmentId: selectedId,
+          title: selectedItem.title,
+          sentToUserId: selectedRecipient.id,
+          sentToUserName: selectedRecipient.name,
+          draft: drafts[selectedId],
+          senderUserId: userId,
+          senderName: currentUser,
+          senderRole: "Менежер",
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+
+        // Update the fulfillment status and sentTo
+        setFulfillments((current) =>
+          current.map((item) =>
+            item.id === selectedId
+              ? {
+                  ...item,
+                  status: "Илгээсэн" as FulfillmentStatus,
+                  sentTo: selectedRecipient.name,
+                  sentDate: new Date().toLocaleString("mn-MN", {
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                }
+              : item
+          )
+        );
+
+        setMessage(
+          `"${selectedItem.title}" биелэлтийг ${selectedRecipient.name} руу амжилттай илгээлээ. Мэдэгдэл илгээгдлээ.`
+        );
+        setShowRecipientModal(false);
+        setSelectedRecipient(null);
+        setTimeout(() => setMessage(""), 3000);
+      } else {
+        setMessage("Биелэлтийг илгээхэд алдаа гарлаа.");
+        setTimeout(() => setMessage(""), 2500);
+      }
+    } catch (error) {
+      console.error("Error sending fulfillment:", error);
+      setMessage("Биелэлтийг илгээхэд алдаа гарлаа.");
+      setTimeout(() => setMessage(""), 2500);
+    }
   };
 
   const [newComment, setNewComment] = useState("");
@@ -332,6 +422,11 @@ export default function ManagerFulfillmentPage() {
   const [isLoadingComments, setIsLoadingComments] = useState(false);
   const [editingComment, setEditingComment] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  
+  // States for recipient selection
+  const [users, setUsers] = useState<User[]>([]);
+  const [showRecipientModal, setShowRecipientModal] = useState(false);
+  const [selectedRecipient, setSelectedRecipient] = useState<User | null>(null);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -623,6 +718,79 @@ export default function ManagerFulfillmentPage() {
     setEditText("");
   };
 
+  // Recipient selection modal
+  const RecipientModal = () => {
+    if (!showRecipientModal) return null;
+
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="w-full max-w-md rounded-[24px] border border-slate-200 bg-white p-6 shadow-lg">
+          <div className="mb-4">
+            <p className="text-xs uppercase tracking-[0.3em] text-slate-400">
+              Хүлээн авагч сонгох
+            </p>
+            <h3 className="mt-2 text-xl font-semibold text-slate-950">
+              Биелэлт илгээх
+            </h3>
+          </div>
+
+          <div className="mb-6 space-y-2 max-h-96 overflow-y-auto">
+            {users.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                Ачаалж байна...
+              </p>
+            ) : (
+              users.map((user) => (
+                <button
+                  key={user.id}
+                  type="button"
+                  onClick={() => setSelectedRecipient(user)}
+                  className={`w-full rounded-[16px] border p-3 text-left transition ${
+                    selectedRecipient?.id === user.id
+                      ? "border-slate-950 bg-slate-950 text-white"
+                      : "border-slate-200 bg-white text-slate-950 hover:border-slate-300"
+                  }`}
+                >
+                  <div className="font-medium">{user.name}</div>
+                  <div
+                    className={`text-xs ${
+                      selectedRecipient?.id === user.id
+                        ? "text-slate-300"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    {user.email} · {user.role}
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setShowRecipientModal(false);
+                setSelectedRecipient(null);
+              }}
+              className="flex-1 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-50"
+            >
+              Цуцлах
+            </button>
+            <button
+              type="button"
+              onClick={handleSendWithRecipient}
+              disabled={!selectedRecipient}
+              className="flex-1 rounded-full bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:bg-slate-400 disabled:cursor-not-allowed"
+            >
+              Илгээх
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <ManagerShell
       currentPath="/manager/fulfillment"
@@ -640,6 +808,7 @@ export default function ManagerFulfillmentPage() {
       noteTitle="Анхаарах"
       noteText="Ажилтнуудын биелэлтийг хянаж, сэтгэгдэл бичих боломжтой."
     >
+      <RecipientModal />
       {message ? (
         <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
           {message}
